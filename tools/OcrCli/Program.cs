@@ -8,7 +8,7 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 if (args.Length < 2)
 {
-    Console.WriteLine("usage: OcrCli <image.png> <modelsRoot> [gpu|cpu] [tiny|small|medium]");
+    Console.WriteLine("usage: OcrCli <image.png> <modelsRoot> [gpu|cpu] [tiny|small|medium] [spaceGapRatio]");
     return 1;
 }
 
@@ -16,6 +16,11 @@ var imagePath = args[0];
 var modelsRoot = args[1];
 bool preferGpu = args.Length < 3 || !args[2].Equals("cpu", StringComparison.OrdinalIgnoreCase);
 var tierName = args.Length >= 4 ? args[3].ToLowerInvariant() : null;
+float spaceGapRatio = args.Length >= 5 && float.TryParse(
+    args[4], System.Globalization.NumberStyles.Float,
+    System.Globalization.CultureInfo.InvariantCulture, out float parsedRatio)
+    ? parsedRatio
+    : 0.1f;
 
 ModelFiles? model = tierName is null
     ? ModelSet.BestInstalled(modelsRoot)
@@ -28,10 +33,11 @@ if (model is null)
 }
 
 var image = Load(imagePath);
-Console.WriteLine($"image {image.Width}x{image.Height}, model {model.Tier}, gpu={preferGpu}");
+Console.WriteLine($"image {image.Width}x{image.Height}, model {model.Tier}, gpu={preferGpu}, spaceGapRatio={spaceGapRatio}");
 
 var sw = Stopwatch.StartNew();
-using var engine = new OcrEngine(model, preferGpu);
+using var engine = new OcrEngine(
+    model, preferGpu, options: new OcrOptions { SpaceGapRatio = spaceGapRatio });
 Console.WriteLine($"engine init {sw.ElapsedMilliseconds}ms, backend={engine.Backend}" +
                   (engine.FallbackReason is null ? "" : $", fallback={engine.FallbackReason}"));
 

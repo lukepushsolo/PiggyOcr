@@ -6,6 +6,13 @@ public sealed class OcrOptions
     public bool NormalizePunctuation { get; set; } = true;
 
     /// <summary>
+    /// Insert a space when the widest empty column run between a CJK and a Latin/digit
+    /// token is at least this fraction of the line height. 0 disables it. The upstream
+    /// 0.3 default is too conservative for this recognizer's 48px line height.
+    /// </summary>
+    public float SpaceGapRatio { get; set; } = 0.1f;
+
+    /// <summary>
     /// Detection always runs on one fixed canvas (letterboxed). DirectML recompiles its graph
     /// per input shape, so a variable-size det input costs ~300ms on every first capture.
     /// </summary>

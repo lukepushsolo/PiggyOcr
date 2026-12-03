@@ -47,8 +47,16 @@ internal sealed class Recognizer
         int steps = output.Dimensions[1];
         int classes = output.Dimensions[2];
 
-        var (text, confidence) = CtcDecoder.Decode(logits, steps, classes, _dict);
-        return text.Length == 0 ? null : new OcrLine(text, box, confidence);
+        var (text, confidence, spans) = CtcDecoder.DecodeWithSpans(logits, steps, classes, _dict);
+        if (text.Length == 0) return null;
+
+        if (_options.SpaceGapRatio > 0 && spans.Count >= 2)
+        {
+            text = SpaceGapNormalizer.Apply(
+                text, spans, steps, contentWidth, bucketWidth, crop, _options.SpaceGapRatio);
+        }
+
+        return new OcrLine(text, box, confidence);
     }
 
     public void WarmUp()
