@@ -92,7 +92,7 @@ public class SpaceGapNormalizerTests
     }
 
     [Fact]
-    public void Does_not_insert_between_two_latin_tokens()
+    public void Inserts_space_between_latin_words_for_a_wide_gap()
     {
         var crop = MakeCrop(100, 20, (10, 20), (40, 50));
 
@@ -103,9 +103,82 @@ public class SpaceGapNormalizerTests
             contentWidth: 100,
             tensorWidth: 100,
             crop,
-            ratio: 0.3f);
+            ratio: 0.3f,
+            latinRatio: 0.2f);
+
+        Assert.Equal("A B", actual);
+    }
+
+    [Fact]
+    public void Does_not_insert_between_latin_letters_for_a_narrow_gap()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (22, 32));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "AB",
+            new[] { new CtcSpan("A", 10), new CtcSpan("B", 22) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.3f,
+            latinRatio: 0.2f);
 
         Assert.Equal("AB", actual);
+    }
+
+    [Fact]
+    public void Inserts_after_ascii_sentence_punctuation()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "A:B",
+            new[] { new CtcSpan("A", 10), new CtcSpan(":", 20), new CtcSpan("B", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.3f,
+            latinRatio: 0.2f);
+
+        Assert.Equal("A: B", actual);
+    }
+
+    [Fact]
+    public void Does_not_insert_after_chinese_sentence_punctuation()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "界!1",
+            new[] { new CtcSpan("界", 10), new CtcSpan("!", 20), new CtcSpan("1", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.3f,
+            latinRatio: 0.2f);
+
+        Assert.Equal("界!1", actual);
+    }
+
+    [Fact]
+    public void Does_not_insert_after_an_opening_paren()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "A(B",
+            new[] { new CtcSpan("A", 10), new CtcSpan("(", 20), new CtcSpan("B", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.3f,
+            latinRatio: 0.2f);
+
+        Assert.Equal("A(B", actual);
     }
 
     [Fact]

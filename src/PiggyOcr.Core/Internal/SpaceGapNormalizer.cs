@@ -3,11 +3,11 @@ using System.Text;
 namespace PiggyOcr.Core.Internal;
 
 /// <summary>
-/// The recognizer often drops the space between a CJK run and Latin / digits
-/// ("方向分类 180 度" becomes "方向分类180度"). CTC blanks alone cannot tell a
-/// word gap from the normal pitch between CJK glyphs, so the decision is made
-/// on the crop pixels: insert a space when the longest empty-column run between
-/// two tokens is at least <c>ratio * crop height</c>.
+/// The recognizer often drops spaces between CJK and Latin/digits, and between
+/// Latin words ("方向分类 180 度" becomes "方向分类180度"). CTC blanks alone
+/// cannot tell a word gap from normal glyph pitch, so the decision is made on
+/// the crop pixels: insert a space when the longest empty-column run between
+/// two tokens is at least the boundary's ratio times the crop height.
 /// </summary>
 internal static class SpaceGapNormalizer
 {
@@ -20,10 +20,11 @@ internal static class SpaceGapNormalizer
         int contentWidth,
         int tensorWidth,
         ImageBuffer crop,
-        float ratio)
+        float ratio,
+        float latinRatio = 0.2f)
     {
         if (spans.Count < 2 || timeSteps <= 0 || contentWidth <= 0 || tensorWidth <= 0
-            || crop.Width <= 0 || crop.Height <= 0 || ratio <= 0)
+            || crop.Width <= 0 || crop.Height <= 0 || ratio <= 0 || latinRatio <= 0)
             return text;
 
         int spanTextLength = 0;
@@ -32,7 +33,6 @@ internal static class SpaceGapNormalizer
 
         bool[] empty = EmptyColumns(crop);
         double scale = (double)tensorWidth / timeSteps / contentWidth;
-        float minGap = ratio * crop.Height;
 
         StringBuilder? sb = null;
         int consumed = 0;
@@ -42,11 +42,22 @@ internal static class SpaceGapNormalizer
         {
             string prev = spans[k - 1].Text;
             string cur = spans[k].Text;
-            if (IsSpace(prev) || IsSpace(cur) || IsPunctuation(prev) || IsPunctuation(cur))
+            if (IsSpace(prev) || IsSpace(cur) || IsPunctuation(cur))
                 continue;
-            if (!IsCjkLatinBoundary(prev, cur))
+            if (IsPunctuation(prev) && !IsAsciiSentencePunctuation(prev))
+                continue;
+            // An ASCII ! ? : in Chinese prose is normalized to full width later;
+            // inserting here would leave a space before that full-width mark.
+            if (IsAsciiSentencePunctuation(prev) && k >= 2 && IsCjk(spans[k - 2].Text))
                 continue;
 
+            bool cjkLatin = IsCjkLatinBoundary(prev, cur);
+            bool latin = IsLatinBoundary(prev, cur)
+                || (IsAsciiSentencePunctuation(prev) && IsLatinOrDigit(cur));
+            if (!cjkLatin && !latin)
+                continue;
+
+            float minGap = (cjkLatin ? ratio : latinRatio) * crop.Height;
             int b = Column(spans[k - 1], scale, crop.Width);
             int a = Column(spans[k], scale, crop.Width);
             if (a <= b) continue;
@@ -136,10 +147,14 @@ internal static class SpaceGapNormalizer
         return IsCjkPunctuation(value) || char.IsPunctuation(c) || char.IsSymbol(c);
     }
 
-    // Only restore the CJK <> Latin/digit boundary; a lower threshold would
-    // otherwise split letter spacing inside English words and CJK runs.
     private static bool IsCjkLatinBoundary(string first, string second) =>
         (IsCjk(first) && IsLatinOrDigit(second)) || (IsLatinOrDigit(first) && IsCjk(second));
+
+    private static bool IsLatinBoundary(string first, string second) =>
+        IsLatinOrDigit(first) && IsLatinOrDigit(second);
+
+    private static bool IsAsciiSentencePunctuation(string value) =>
+        value.Length > 0 && value[0] is ':' or ';' or ',' or '.' or '!' or '?';
 
     private static bool IsCjk(string value) =>
         value.Length > 0 && IsCjk(value[0]);

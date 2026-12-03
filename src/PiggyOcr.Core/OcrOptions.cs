@@ -12,6 +12,9 @@ public sealed class OcrOptions
     /// </summary>
     public float SpaceGapRatio { get; set; } = 0.1f;
 
+    /// <summary>Word-gap threshold for Latin-to-Latin boundaries; larger than CJK spacing.</summary>
+    public float LatinSpaceGapRatio { get; set; } = 0.3f;
+
     /// <summary>
     /// Detection always runs on one fixed canvas (letterboxed). DirectML recompiles its graph
     /// per input shape, so a variable-size det input costs ~300ms on every first capture.

@@ -53,7 +53,8 @@ internal sealed class Recognizer
         if (_options.SpaceGapRatio > 0 && spans.Count >= 2)
         {
             text = SpaceGapNormalizer.Apply(
-                text, spans, steps, contentWidth, bucketWidth, crop, _options.SpaceGapRatio);
+                text, spans, steps, contentWidth, bucketWidth, crop,
+                _options.SpaceGapRatio, _options.LatinSpaceGapRatio);
         }
 
         return new OcrLine(text, box, confidence);
