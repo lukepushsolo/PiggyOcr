@@ -21,7 +21,7 @@ internal static class SpaceGapNormalizer
         int tensorWidth,
         ImageBuffer crop,
         float ratio,
-        float latinRatio = 0.2f)
+        float latinRatio = 0.11f)
     {
         if (spans.Count < 2 || timeSteps <= 0 || contentWidth <= 0 || tensorWidth <= 0
             || crop.Width <= 0 || crop.Height <= 0 || ratio <= 0 || latinRatio <= 0)
@@ -34,8 +34,8 @@ internal static class SpaceGapNormalizer
         bool[] empty = EmptyColumns(crop);
         double scale = (double)tensorWidth / timeSteps / contentWidth;
 
-        StringBuilder? sb = null;
-        int consumed = 0;
+        List<int>? cuts = null;
+        List<int>? latinCuts = null;
         int textPos = spans[0].Text.Length;
 
         for (int k = 1; k < spans.Count; textPos += spans[k].Text.Length, k++)
@@ -44,16 +44,23 @@ internal static class SpaceGapNormalizer
             string cur = spans[k].Text;
             if (IsSpace(prev) || IsSpace(cur) || IsPunctuation(cur))
                 continue;
-            if (IsPunctuation(prev) && !IsAsciiSentencePunctuation(prev))
+            if (IsPunctuation(prev) && !IsTrailingPunctuation(prev))
                 continue;
             // An ASCII ! ? : in Chinese prose is normalized to full width later;
             // inserting here would leave a space before that full-width mark.
             if (IsAsciiSentencePunctuation(prev) && k >= 2 && IsCjk(spans[k - 2].Text))
                 continue;
+            // The same applies to closing CJK quotes and apostrophes.
+            if (prev.Length > 0 && prev[0] is '’' or '”' && k >= 2 && IsCjk(spans[k - 2].Text))
+                continue;
 
             bool cjkLatin = IsCjkLatinBoundary(prev, cur);
             bool latin = IsLatinBoundary(prev, cur)
-                || (IsAsciiSentencePunctuation(prev) && IsLatinOrDigit(cur));
+                || (IsTrailingPunctuation(prev) && IsLatinOrDigit(cur));
+            // Gaps inside a digit run are never spaces: "100" and "2026-11-12"
+            // otherwise split at wide digit-to-digit gaps.
+            if (IsDigit(prev) && IsDigit(cur))
+                continue;
             if (!cjkLatin && !latin)
                 continue;
 
@@ -77,12 +84,37 @@ internal static class SpaceGapNormalizer
 
             if (best < minGap) continue;
 
-            sb ??= new StringBuilder(text.Length + 8);
-            sb.Append(text, consumed, textPos - consumed).Append(' ');
-            consumed = textPos;
+            if (cjkLatin || IsTrailingPunctuation(prev))
+            {
+                (cuts ??= new List<int>()).Add(textPos);
+            }
+            else
+            {
+                (latinCuts ??= new List<int>()).Add(textPos);
+            }
         }
 
-        if (sb is null || textPos != text.Length) return text;
+        if (textPos != text.Length) return text;
+
+        // Isolated wide gaps between letters are usually kerning inside a word
+        // ("Di rectML"), so only trust letter-to-letter gaps when the line has
+        // several of them. CJK and punctuation boundaries are unambiguous.
+        if (latinCuts is { Count: >= 3 })
+        {
+            cuts ??= new List<int>();
+            cuts.AddRange(latinCuts);
+            cuts.Sort();
+        }
+
+        if (cuts is null) return text;
+
+        var sb = new StringBuilder(text.Length + cuts.Count);
+        int consumed = 0;
+        foreach (int cut in cuts)
+        {
+            sb.Append(text, consumed, cut - consumed).Append(' ');
+            consumed = cut;
+        }
         return sb.Append(text, consumed, text.Length - consumed).ToString();
     }
 
@@ -156,11 +188,20 @@ internal static class SpaceGapNormalizer
     private static bool IsAsciiSentencePunctuation(string value) =>
         value.Length > 0 && value[0] is ':' or ';' or ',' or '.' or '!' or '?';
 
+    // Punctuation that ends the preceding word, so a following word gap is real.
+    // Opening marks are excluded: a gap after "(" is layout, not a word gap.
+    private static bool IsTrailingPunctuation(string value) =>
+        value.Length > 0 && (IsAsciiSentencePunctuation(value)
+            || value[0] is '\'' or '’' or '”' or ')' or ']' or '}' or '%');
+
     private static bool IsCjk(string value) =>
         value.Length > 0 && IsCjk(value[0]);
 
     private static bool IsLatinOrDigit(string value) =>
         value.Length > 0 && char.IsAsciiLetterOrDigit(value[0]);
+
+    private static bool IsDigit(string value) =>
+        value.Length > 0 && char.IsAsciiDigit(value[0]);
 
     private static bool IsCjk(char c) =>
         c is >= '㐀' and <= '䶿'

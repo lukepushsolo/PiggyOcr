@@ -12,8 +12,11 @@ public sealed class OcrOptions
     /// </summary>
     public float SpaceGapRatio { get; set; } = 0.1f;
 
-    /// <summary>Word-gap threshold for Latin-to-Latin boundaries; larger than CJK spacing.</summary>
-    public float LatinSpaceGapRatio { get; set; } = 0.3f;
+    /// <summary>
+    /// Word-gap threshold for Latin-to-Latin boundaries. At 48px line height 0.3
+    /// misses real spaces; 0.11 still clears letter pitch. Digit runs are never split.
+    /// </summary>
+    public float LatinSpaceGapRatio { get; set; } = 0.11f;
 
     /// <summary>
     /// Detection always runs on one fixed canvas (letterboxed). DirectML recompiles its graph

@@ -25,7 +25,7 @@ float latinSpaceGapRatio = args.Length >= 6 && float.TryParse(
     args[5], System.Globalization.NumberStyles.Float,
     System.Globalization.CultureInfo.InvariantCulture, out float parsedLatinRatio)
     ? parsedLatinRatio
-    : 0.3f;
+    : 0.11f;
 
 ModelFiles? model = tierName is null
     ? ModelSet.BestInstalled(modelsRoot)

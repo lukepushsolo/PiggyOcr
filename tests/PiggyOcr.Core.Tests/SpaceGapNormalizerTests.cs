@@ -92,7 +92,29 @@ public class SpaceGapNormalizerTests
     }
 
     [Fact]
-    public void Inserts_space_between_latin_words_for_a_wide_gap()
+    public void Inserts_space_between_latin_words_for_wide_gaps()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (30, 40), (50, 60), (70, 80));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "ABCD",
+            new[]
+            {
+                new CtcSpan("A", 10), new CtcSpan("B", 30),
+                new CtcSpan("C", 50), new CtcSpan("D", 70),
+            },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.3f,
+            latinRatio: 0.2f);
+
+        Assert.Equal("A B C D", actual);
+    }
+
+    [Fact]
+    public void Does_not_apply_an_isolated_latin_gap()
     {
         var crop = MakeCrop(100, 20, (10, 20), (40, 50));
 
@@ -106,7 +128,7 @@ public class SpaceGapNormalizerTests
             ratio: 0.3f,
             latinRatio: 0.2f);
 
-        Assert.Equal("A B", actual);
+        Assert.Equal("AB", actual);
     }
 
     [Fact]
@@ -125,6 +147,84 @@ public class SpaceGapNormalizerTests
             latinRatio: 0.2f);
 
         Assert.Equal("AB", actual);
+    }
+
+    [Fact]
+    public void Inserts_latin_word_gap_near_the_default_threshold()
+    {
+        // Each gap is 4 empty columns in a 35px crop: 0.114, just above the
+        // 0.11 default. Three gaps keep the letter-boundary guard satisfied.
+        var crop = MakeCrop(120, 35, (10, 30), (34, 54), (58, 78), (82, 102));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "ABCD",
+            new[]
+            {
+                new CtcSpan("A", 10), new CtcSpan("B", 34),
+                new CtcSpan("C", 58), new CtcSpan("D", 82),
+            },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.11f,
+            latinRatio: 0.11f);
+
+        Assert.Equal("A B C D", actual);
+    }
+
+    [Fact]
+    public void Does_not_split_a_digit_run()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "10",
+            new[] { new CtcSpan("1", 10), new CtcSpan("0", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.11f,
+            latinRatio: 0.11f);
+
+        Assert.Equal("10", actual);
+    }
+
+    [Fact]
+    public void Inserts_after_an_apostrophe()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (20, 30), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "A'B",
+            new[] { new CtcSpan("A", 10), new CtcSpan("'", 20), new CtcSpan("B", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.11f,
+            latinRatio: 0.11f);
+
+        Assert.Equal("A' B", actual);
+    }
+
+    [Fact]
+    public void Inserts_after_a_percent_sign()
+    {
+        var crop = MakeCrop(100, 20, (10, 20), (20, 30), (40, 50));
+
+        string actual = SpaceGapNormalizer.Apply(
+            "A%B",
+            new[] { new CtcSpan("A", 10), new CtcSpan("%", 20), new CtcSpan("B", 40) },
+            timeSteps: 100,
+            contentWidth: 100,
+            tensorWidth: 100,
+            crop,
+            ratio: 0.11f,
+            latinRatio: 0.11f);
+
+        Assert.Equal("A% B", actual);
     }
 
     [Fact]
